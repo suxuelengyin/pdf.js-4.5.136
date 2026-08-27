@@ -1,6 +1,6 @@
 {
   "name": "@suxueweibo/pdfjs-dist-es5",
-  "version": "4.5.136.5",
+  "version": "4.5.136.7",
   "description": "PDF.js is a Portable Document Format (PDF) viewer that is built with HTML5.",
   "type": "module",
   "files": [
