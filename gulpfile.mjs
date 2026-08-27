@@ -97,14 +97,23 @@ const AUTOPREFIXER_CONFIG = {
 // Default Babel targets used for generic, components, minified-pre
 const BABEL_TARGETS = ENV_TARGETS.join(", ");
 
+// Babel targets used by the "legacy" builds. Since the output is ESM
+// (.mjs), the engines that load it already support ES2015+, so the only
+// syntax that needs to be transpiled away is everything newer than ES2015.
+// Use a browserslist query that matches your oldest supported browser;
+// e.g. "chrome 78" for Chrome 78, "ie 11" for full ES5. NOTE: do NOT set
+// `targets` inside BABEL_PRESET_ENV_OPTS itself, it would override the
+// per-build targets passed to babel-loader/buildLib below.
+const LEGACY_BABEL_TARGETS = "chrome 78";
+
 const BABEL_PRESET_ENV_OPTS = Object.freeze({
   corejs: "3.37.1",
-  exclude: ["web.structured-clone"],
+  // NOTE: `web.structured-clone` must NOT be excluded here — pdf.js calls
+  // `structuredClone` unconditionally, and it is missing in browsers older
+  // than Chrome 98 (e.g. Chrome 78). core-js's polyfill will be injected by
+  // `useBuiltIns: "usage"`.
   shippedProposals: true,
   useBuiltIns: "usage",
-  "targets": {
-    "chrome": "80",
-  }
 });
 
 const DEFINES = Object.freeze({
@@ -119,6 +128,7 @@ const DEFINES = Object.freeze({
   COMPONENTS: false,
   LIB: false,
   IMAGE_DECODERS: false,
+  LEGACY: false,
 });
 
 function transform(charEncoding, transformFunction) {
@@ -302,6 +312,11 @@ function createWebpackConfig(
   const isModule = output.library?.type === "module";
   const isMinified = bundleDefines.MINIFIED;
   const skipBabel = bundleDefines.SKIP_BABEL;
+  // The "legacy" builds must transpile down to older engines, while e.g.
+  // the Chrome extension build keeps the regular (modern) targets.
+  const babelTargets = bundleDefines.LEGACY
+    ? LEGACY_BABEL_TARGETS
+    : BABEL_TARGETS;
 
   const babelExcludeRegExp = [
     // `core-js`, see https://github.com/zloirock/core-js/issues/514,
@@ -380,7 +395,7 @@ function createWebpackConfig(
           options: {
             presets: babelPresets,
             plugins: babelPlugins,
-            targets: BABEL_TARGETS,
+            targets: babelTargets,
           },
         },
       ],
@@ -1073,7 +1088,12 @@ gulp.task(
     createBuildNumber,
     "locale",
     function scriptingGenericLegacy() {
-      const defines = { ...DEFINES, GENERIC: true, SKIP_BABEL: false };
+      const defines = {
+        ...DEFINES,
+        GENERIC: true,
+        SKIP_BABEL: false,
+        LEGACY: true,
+      };
       return ordered([
         buildDefaultPreferences(defines, "generic-legacy/"),
         createTemporaryScriptingBundle(defines),
@@ -1085,7 +1105,12 @@ gulp.task(
     function createGenericLegacy() {
       console.log();
       console.log("### Creating generic (legacy) viewer");
-      const defines = { ...DEFINES, GENERIC: true, SKIP_BABEL: false };
+      const defines = {
+        ...DEFINES,
+        GENERIC: true,
+        SKIP_BABEL: false,
+        LEGACY: true,
+      };
 
       return buildGeneric(defines, GENERIC_LEGACY_DIR);
     }
@@ -1143,6 +1168,7 @@ gulp.task(
       COMPONENTS: true,
       GENERIC: true,
       SKIP_BABEL: false,
+      LEGACY: true,
     };
 
     return buildComponents(defines, COMPONENTS_LEGACY_DIR);
@@ -1172,6 +1198,7 @@ gulp.task(
       GENERIC: true,
       IMAGE_DECODERS: true,
       SKIP_BABEL: false,
+      LEGACY: true,
     };
 
     return createImageDecodersBundle(defines).pipe(
@@ -1229,6 +1256,7 @@ gulp.task(
         MINIFIED: true,
         GENERIC: true,
         SKIP_BABEL: false,
+        LEGACY: true,
       };
       return ordered([
         buildDefaultPreferences(defines, "minified-legacy/"),
@@ -1246,6 +1274,7 @@ gulp.task(
         MINIFIED: true,
         GENERIC: true,
         SKIP_BABEL: false,
+        LEGACY: true,
       };
 
       return buildMinified(defines, MINIFIED_LEGACY_DIR);
@@ -1519,7 +1548,7 @@ function buildLibHelper(bundleDefines, inputStream, outputDir) {
           ],
         ],
       plugins: [[babelPluginPDFJSPreprocessor, ctx]],
-      targets: BABEL_TARGETS,
+      targets: bundleDefines.LEGACY ? LEGACY_BABEL_TARGETS : BABEL_TARGETS,
     }).code;
     content = content.replaceAll(
       /(\sfrom\s".*?)(?:\/src)(\/[^"]*"?;)$/gm,
@@ -1617,6 +1646,7 @@ gulp.task(
         GENERIC: true,
         LIB: true,
         SKIP_BABEL: false,
+        LEGACY: true,
       };
       return ordered([
         buildDefaultPreferences(defines, "lib-legacy/"),
@@ -1632,6 +1662,7 @@ gulp.task(
         GENERIC: true,
         LIB: true,
         SKIP_BABEL: false,
+        LEGACY: true,
       };
 
       return ordered([
